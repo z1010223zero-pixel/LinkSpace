@@ -14,6 +14,20 @@
 
 </div>
 
+## 下载安装
+
+| 平台 | 版本 | 下载 |
+|---|---|---|
+| Windows 10 / 11（x64） | 0.1.2 | [安装包 EXE][win-setup] · [便携版 ZIP][win-zip] |
+| Android 8.0 及以上 | 0.1.3 | [手机 / 平板 APK][android-apk] |
+
+[查看本次更新及文件 SHA-256 校验值][release]
+
+[release]: https://github.com/z1010223zero-pixel/LinkSpace/releases/tag/v0.1.3
+[win-setup]: https://github.com/z1010223zero-pixel/LinkSpace/releases/download/v0.1.3/LinkSpace-v0.1.2-windows-x64-Setup.exe
+[win-zip]: https://github.com/z1010223zero-pixel/LinkSpace/releases/download/v0.1.3/LinkSpace-v0.1.2-windows-x64-portable.zip
+[android-apk]: https://github.com/z1010223zero-pixel/LinkSpace/releases/download/v0.1.3/LinkSpace-v0.1.3-android.apk
+
 ---
 
 ## 📖 项目简介
@@ -33,7 +47,7 @@
   - 物理键盘与中文拼音直通，支持剪贴板文字直接上屏；
   - 鼠标右键一键返回系统桌面、中键一键返回主页。
 - **平板控制电脑**：
-  - 平板全屏高清映射电脑桌面（支持点哪指哪与相对触控板两种模式）；
+  - 手机或平板全屏查看电脑桌面。通过悬浮球选择屏幕触控、鼠标指针或仅观看，下次投屏沿用所选模式。单指轻点左键，长按后滑动拖拽，双指轻点右键、上下滑动滚动；
   - 支持虚拟多按键、自绘键盘与滚轮手势；
   - 多屏环境下支持一键切换要投屏与控制的显示器。
 
@@ -61,6 +75,7 @@
   - 平板发起控制被授权时，电脑端自动调用 Win32 原生电源接口唤醒休眠息屏的显示器。
 
 ### 📁 5. 局域网高速文件分块直传（High-Speed File Transfer）
+- Windows 可以从资源管理器直接拖放发送文件。两台 Android 手机或平板也可以互相配对收发文件，全程无需电脑中转。
 - 支持大文件并发分块传输、断点续传与全局 SHA-256 完整性强校验；
 - 接收端同名防覆盖安全重命名，传输进度实时双向回填。
 
@@ -121,8 +136,8 @@ graph LR
 ## 🚀 快速上手
 
 ### 1. Windows 桌面端
-- **安装运行**：
-  直接下载并安装打包产物：`LinkSpace Setup 0.1.0.exe`，启动后软件将自动监听局域网并在后台就绪。
+- **安装运行**　运行[安装包][win-setup]，或解压[便携版][win-zip]后启动 LinkSpace。两种版本均自带投屏所需的 FFmpeg。
+- **拖放发送**　从资源管理器选中一个或多个文件，拖进 LinkSpace，松到收件设备的名称上。已打开该设备的远控窗口时，也可以直接松到画面上。对方在「文件」页点「接收」后开始传输。
 - **源码运行**：
   ```bash
   cd apps/desktop
@@ -132,8 +147,8 @@ graph LR
   ```
 
 ### 2. Android 平板 / 手机端
-- **安装**：
-  安装 `app-debug.apk` 到设备。
+- **安装或升级**　打开[Android APK][android-apk]。已安装项目发布的 v0.1.0 至 v0.1.2 时，直接选择更新即可保留配对和应用数据。
+- **安卓设备之间传文件**：两台设备接入同一局域网，在一台的「设备」页选中另一台并点「配对设备」。输入对方「概览」页显示的六位码。配对后，在设备详情点「发送文件」，对方在「文件」页点「接收」。两个方向均可发送。
 - **权限引导**：
   1. 开启 **「LinkSpace 远程输入」** 无障碍服务（被控时注入触摸操作、锁屏上滑解锁必须）；
   2. 授予通知与前台服务权限（保证息屏/后台连接不断连）；

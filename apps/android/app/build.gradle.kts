@@ -13,14 +13,33 @@ android {
         applicationId = "cn.linkspace.client"
         minSdk = 26          // Android 8.0，覆盖绝大多数在网设备
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 4
+        versionName = "0.1.3"
     }
+
+    // Keystore paths are relative to apps/android unless absolute. CI supplies these
+    // through the environment. Local builds may use ~/.gradle/gradle.properties.
+    val signingKeys = listOf("STORE_FILE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+    val signingValues = signingKeys.associateWith { key ->
+        val name = "LINKSPACE_RELEASE_$key"
+        providers.environmentVariable(name).orElse(providers.gradleProperty(name)).orNull
+            ?.takeIf { it.isNotEmpty() }
+    }
+    val releaseSigning = if (signingValues.values.any { it != null }) {
+        val missing = signingKeys.filter { signingValues[it] == null }
+        require(missing.isEmpty()) { "Missing release signing settings: " + missing.joinToString { "LINKSPACE_RELEASE_$it" } }
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(signingValues.getValue("STORE_FILE")!!)
+            storePassword = signingValues.getValue("STORE_PASSWORD")
+            keyAlias = signingValues.getValue("KEY_ALIAS")
+            keyPassword = signingValues.getValue("KEY_PASSWORD")
+        }
+    } else null
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseSigning
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

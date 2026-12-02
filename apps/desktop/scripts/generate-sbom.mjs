@@ -143,6 +143,13 @@ const sbom = {
     note: '官方发行包仅含一份 Apache-2.0 LICENSE.txt，SDL3/libusb/FFmpeg 的许可证文本需在发布时随附（license-inventory.md §5 合规检查表）',
     components: NATIVE_COMPONENTS
   },
+  ffmpegDistribution: {
+    name: 'FFmpeg CLI (Gyan essentials)',
+    version: '8.1',
+    licenses: 'GPL-3.0-or-later',
+    source: 'https://github.com/GyanD/codexffmpeg/releases/tag/8.1',
+    files: ['ffmpeg/ffmpeg.exe', 'ffmpeg/LICENSE', 'ffmpeg/README.txt']
+  },
   npmPackages
 }
 

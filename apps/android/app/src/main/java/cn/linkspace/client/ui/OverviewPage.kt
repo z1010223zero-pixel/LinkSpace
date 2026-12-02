@@ -180,7 +180,7 @@ fun OverviewPage(
                     ?: trusted.firstOrNull { it.deviceId == peerId }?.displayName
             }
             val pairedOnline = discovered.filter {
-                it.paired && isOnline(it.lastSeen, now)
+                trustedOf(it) != null && isOnline(it.lastSeen, now)
             }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(LinkSpaceSpacing.lg)) {

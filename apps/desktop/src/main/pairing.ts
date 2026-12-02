@@ -299,7 +299,7 @@ export class PairingCoordinator {
    */
   private readonly identityWaiters = new Map<Connection, Array<() => void>>()
 
-  private waitIdentity(conn: Connection, timeoutMs = 8000): Promise<boolean> {
+  waitIdentity(conn: Connection, timeoutMs = 8000): Promise<boolean> {
     if (this.peers.has(conn)) return Promise.resolve(true)
     return new Promise((resolve) => {
       const done = (arrived: boolean): void => {

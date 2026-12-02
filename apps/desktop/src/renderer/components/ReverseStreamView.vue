@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useFileDrop } from '../file-drop'
 import type {
   ReverseStreamFrameView,
   ReverseStreamStatusView,
@@ -37,6 +38,7 @@ function peerFromHash(): { peerId: string; name: string } {
 }
 
 const { peerId } = peerFromHash()
+useFileDrop((message) => setNotice(message))
 const status = ref<ReverseStreamStatusView | null>(null)
 const notice = ref('')
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -742,7 +744,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div ref="stageRef" class="rs-stage">
+    <div ref="stageRef" class="rs-stage" :data-file-peer="peerId || undefined" :data-file-name="peerName">
       <textarea
         ref="imeProxyRef"
         class="rs-ime-proxy"

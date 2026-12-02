@@ -278,6 +278,7 @@ export interface LinkSpaceApi {
   listTrusted(): Promise<TrustedDevice[]>
   revokeTrust(deviceId: string): Promise<IpcResult<void>>
   pickAndOffer(peerId: string): Promise<IpcResult<TransferTaskView | null>>
+  offerDroppedFiles(peerId: string, files: File[]): Promise<IpcResult<TransferTaskView>>
   /** 持久化的设备卡片顺序，未知设备追加在末尾 */
   getDeviceLayout(): Promise<string[]>
   /** 保存设备卡片顺序，应传入完整列表 */

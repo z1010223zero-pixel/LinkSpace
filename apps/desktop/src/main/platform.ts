@@ -11,6 +11,7 @@
 // 应改为把 scrcpy 随安装包提供，并删除该兜底逻辑。
 
 import { existsSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { VDD_ZIP_NAME, ROOTDEV_HELPER_EXE } from './extend/vdd-driver'
 
@@ -30,6 +31,15 @@ export interface Binaries {
 let cached: Binaries | null = null
 
 const EXE = process.platform === 'win32' ? '.exe' : ''
+
+/** 安装包自带 FFmpeg；源码开发时沿用 PATH 中可运行的版本。 */
+export function locateFfmpeg(resourcesPath = process.resourcesPath): string | undefined {
+  const bundled = resourcesPath && join(resourcesPath, 'ffmpeg', 'ffmpeg' + EXE)
+  const candidates = bundled && existsSync(bundled) ? [bundled, 'ffmpeg'] : ['ffmpeg']
+  return candidates.find((exe) =>
+    spawnSync(exe, ['-version'], { timeout: 5000, windowsHide: true }).status === 0
+  )
+}
 
 function pathEntries(): string[] {
   return (process.env.PATH ?? '')

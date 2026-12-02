@@ -297,13 +297,6 @@ export class ScreenStreamService {
     const splitter = new AuSplitter()
     const proc = spawn(opts.ffmpegPath, opts.args, { windowsHide: true })
     let emittedAny = false
-    let flushTimer: NodeJS.Timeout | null = null
-    const clearFlush = (): void => {
-      if (flushTimer) {
-        clearTimeout(flushTimer)
-        flushTimer = null
-      }
-    }
     const emitAu = (au: Buffer, key: boolean): void => {
       if (!emittedAny) {
         emittedAny = true
@@ -315,7 +308,6 @@ export class ScreenStreamService {
       if (this.proc !== proc || emittedAny) return
       const tail = this.stderrTail.slice(-2).join(' | ')
       log.warn(`[screen-stream] ffmpeg(fast) 3s 内未产出首帧，触发降级（${tail || '无 stderr'}）`)
-      clearFlush()
       this.proc = null
       try {
         proc.kill()
@@ -335,25 +327,19 @@ export class ScreenStreamService {
     })
     proc.stdout.on('data', (chunk: Buffer) => {
       if (this.proc !== proc) return
-      clearFlush()
       for (const { au, key } of splitter.push(chunk)) emitAu(au, key)
-      // 管道微延迟合包冲刷（2ms）：同一帧被 OS 命名管道拆成多个 data 块时，
-      // 连续分块会在 <0.2ms 内相继到达并重置定时器，避免按 chunk.length<65536
-      // 同步冲刷把大 IDR 帧或半包帧拦腰截断；2ms 静默后立即冲刷尾帧，兼顾完整性与零尾帧滞留。
-      if (splitter.hasPendingVcl()) {
-        flushTimer = setTimeout(() => {
-          flushTimer = null
-          if (this.proc !== proc) return
-          const tail = splitter.flushPending()
-          if (tail) emitAu(tail.au, tail.key)
-        }, 2)
-      }
     })
-    proc.on('exit', (code) => {
+    proc.on('error', (error) => {
+      if (this.proc === proc) this.stderrTail.push(error.message)
+    })
+    proc.on('close', (code) => {
       clearTimeout(firstFrameWatchdog)
-      clearFlush()
       log.info(`[screen-stream] ffmpeg(fast) 退出（code=${code}）`)
       if (this.proc === proc) {
+        // close 在 stdout 排空后触发。正常 EOF 是末帧唯一可靠的结束边界。
+        const finalAu = code === 0 ? splitter.flushPending() : null
+        if (finalAu) emitAu(finalAu.au, finalAu.key)
+        if (this.proc !== proc) return
         this.proc = null
         if (!emittedAny && opts.onFastFailed) {
           const tail = this.stderrTail.slice(-2).join(' | ')
@@ -777,7 +763,9 @@ export class ScreenStreamReceiver {
     this.stderrTail = []
     const args = [
       '-hide_banner', '-loglevel', 'error',
-      '-fflags', 'nobuffer+fastseek+flush_packets',
+      // 探测时读到的首个 IDR 也要交给解码器；nobuffer 会把它丢掉，
+      // 导致首屏一直等到下一次关键帧。探测窗口仍限制为 32 字节。
+      '-fflags', 'fastseek+flush_packets',
       '-flags', 'low_delay',
       '-avioflags', 'direct',
       // 显式指定单线程解码（-threads 1）：默认 auto 会按 CPU 逻辑核数开启

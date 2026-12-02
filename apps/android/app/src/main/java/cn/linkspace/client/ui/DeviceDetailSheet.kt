@@ -109,7 +109,7 @@ fun detailFor(
         host = discovered?.host,
         port = discovered?.port,
         online = discovered != null && isOnline(discovered.lastSeen, now),
-        paired = discovered?.paired == true || trusted != null,
+        paired = trusted != null,
         scope = trusted?.scope ?: emptyList(),
         trustedAt = trusted?.trustedAt,
         caps = discovered?.caps ?: emptyList(),
@@ -124,6 +124,7 @@ fun detailFor(
 fun DeviceDetailSheet(
     info: DeviceDetailInfo,
     onDismiss: () -> Unit,
+    onPair: (DiscoveredService) -> Unit,
     onControl: (DiscoveredService) -> Unit,
     onExtend: (DiscoveredService) -> Unit,
     onSendFiles: (DiscoveredService) -> Unit,
@@ -136,6 +137,7 @@ fun DeviceDetailSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         DeviceDetailContent(
             info = info,
+            onPair = onPair,
             onControl = onControl,
             onExtend = onExtend,
             onSendFiles = onSendFiles,
@@ -157,6 +159,7 @@ fun DeviceDetailSheet(
 @Composable
 fun DeviceDetailContent(
     info: DeviceDetailInfo,
+    onPair: (DiscoveredService) -> Unit,
     onControl: (DiscoveredService) -> Unit,
     onExtend: (DiscoveredService) -> Unit,
     onSendFiles: (DiscoveredService) -> Unit,
@@ -235,7 +238,7 @@ fun DeviceDetailContent(
             DetailAction(
                 icon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                 label = "发送文件",
-                enabled = info.paired && canReach,
+                enabled = "file" in info.scope && canReach,
                 onClick = { info.discovered?.let(onSendFiles) },
                 modifier = Modifier.weight(1f),
             )
@@ -298,8 +301,11 @@ fun DeviceDetailContent(
 
         Spacer(Modifier.height(LinkSpaceSpacing.lg))
 
-        // ---------- 未配对说明：安卓端不能主动发起配对 ----------
-        if (!info.paired) {
+        if (!info.paired && info.deviceType.startsWith("android")) {
+            FilledTonalButton(enabled = canReach, onClick = { info.discovered?.let(onPair) }) {
+                Text("配对设备")
+            }
+        } else if (!info.paired) {
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -307,7 +313,7 @@ fun DeviceDetailContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "配对需由电脑端发起：对方在桌面端发起配对后，本机会弹出 6 位配对码，核对一致即完成。安卓端暂不能主动发起配对（待服务层提供发起能力）。",
+                    "与电脑配对时，请在电脑端发起，然后在电脑上输入本机显示的六位配对码。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(LinkSpaceSpacing.md),

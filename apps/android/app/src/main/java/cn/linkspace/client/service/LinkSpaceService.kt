@@ -36,8 +36,7 @@ class OutgoingFile(
  * LinkSpace 主机：把身份、信任、发现、传输服务组装成一个节点。
  * 桌面端对应 `apps/desktop/src/main/host.ts`，两端职责一致。
  *
- * 当前阶段 Android 扮演**接收方**：通告自身、接受配对、接收文件。
- * 主动发起传输（连接 Windows 并推送文件）留到下一阶段。
+ * Android 可与另一台 Android 配对，并向已授权的 Android 或电脑收发文件。
  */
 class LinkSpaceService private constructor(private val appContext: Context) {
 
@@ -532,6 +531,12 @@ class LinkSpaceService private constructor(private val appContext: Context) {
         peerFingerprint: String
     ) {
         val peerId = ctx.peerId
+        if (peerDeviceType.startsWith("android") &&
+            (ctx.tlsFingerprint == null || ctx.tlsFingerprint.take(12) != peerId ||
+                ctx.tlsFingerprint != normalizeFingerprint(peerFingerprint))) {
+            ctx.close()
+            return
+        }
         // 参数带 peer 前缀：pair.request 载荷里的身份是**对端自报**的。
         // 曾用无前缀参数名与 companion 属性同名，快速通道 approve 里
         // `put("displayName", displayName)` 被遮蔽解析到参数——平板在
@@ -542,7 +547,9 @@ class LinkSpaceService private constructor(private val appContext: Context) {
         // （pairing.ts「若已信任，直接放行」），两端语义必须对称——
         // 曾在这里静默 return，发起方永远等不到响应，连接挂到断开，
         // UI 表现为「点了配对没反应」（真机踩过）。
-        if (trust.isKnown(peerId)) {
+        // An Android peer may have removed its local trust record. A fresh
+        // pairing code lets it establish trust again with the original identity.
+        if (trust.isKnown(peerId) && !peerDeviceType.startsWith("android")) {
             val known = trust.fingerprintOf(peerId)
             // 指纹以 TLS 证书为准；连入方未出示证书的已信任设备
             // 在 announce 闸门处就已被断开，这里只做双保险
@@ -613,7 +620,7 @@ class LinkSpaceService private constructor(private val appContext: Context) {
         if (code != pending.code) {
             return Result.failure(IllegalArgumentException("配对码不正确"))
         }
-        trust.grant(
+        if (!trust.isKnown(pending.peerId)) trust.grant(
             TrustStore.Entry(
                 deviceId = pending.peerId,
                 displayName = pending.displayName,
@@ -631,8 +638,17 @@ class LinkSpaceService private constructor(private val appContext: Context) {
     }
 
     fun rejectPairing(pairingId: String) {
-        pendingMap.remove(pairingId)
+        val pending = pendingMap.remove(pairingId) ?: return
         _pendingPairings.value = pendingMap.values.toList()
+        server?.sendControlTo(pending.peerId, envelope(Protocol.TYPE_PAIR_REJECT, pending.peerId) {})
+    }
+
+    suspend fun pairAndroidDevice(peer: DiscoveredService, requestCode: suspend () -> String) {
+        val entry = client.pairAndroid(peer, displayName, fingerprint, requestCode)
+        withContext(Dispatchers.IO) {
+            trust.grant(entry)
+            _trusted.value = trust.list()
+        }
     }
 
     fun revokeTrust(deviceId: String) {
@@ -2183,9 +2199,13 @@ class LinkSpaceService private constructor(private val appContext: Context) {
                         val id = msg.optString("id")
                         if (id.isEmpty()) continue
                         if (seenIds.isDuplicate(id)) continue
+                        val reply = msg.optJSONObject("payload") ?: continue
+                        val replyId = reply.optString("transferId")
+                        if (replyId != transferId &&
+                            !(msg.optString("type") == Protocol.TYPE_TRANSFER_ERROR && replyId.isEmpty())) continue
                         when (msg.optString("type")) {
                             Protocol.TYPE_TRANSFER_ACCEPT ->
-                                token = msg.optJSONObject("payload")?.optString("token")
+                                token = reply.optString("token").takeIf { it.isNotBlank() }
                             Protocol.TYPE_TRANSFER_REJECT ->
                                 error("对方拒绝接收：${msg.optJSONObject("payload")?.optString("reason") ?: "未知原因"}")
                             Protocol.TYPE_TRANSFER_ERROR ->
@@ -2368,6 +2388,16 @@ class LinkSpaceService private constructor(private val appContext: Context) {
             taskMap[transferId] = it.copy(state = TransferTask.CANCELLED)
         }
         _transfers.value = taskMap.values.sortedBy { it.createdAt }
+    }
+
+    fun rejectTransfer(transferId: String) {
+        val task = taskMap[transferId] ?: return
+        if (task.direction != "receive" || task.state != TransferTask.OFFERED) return
+        cancelTransfer(transferId)
+        server?.sendControlTo(task.peerId, envelope(Protocol.TYPE_TRANSFER_REJECT, task.peerId) {
+            put("transferId", transferId)
+            put("reason", "接收方拒绝了文件")
+        })
     }
 
     /**

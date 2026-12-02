@@ -1,8 +1,9 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import { realpathSync } from 'node:fs'
 
-const r = (p: string) => fileURLToPath(new URL(p, import.meta.url))
+const r = (p: string) => realpathSync.native(fileURLToPath(new URL(p, import.meta.url)))
 
 export default defineConfig({
   main: {

@@ -6,6 +6,8 @@ Electron + Vue 3 + TypeScript。当前是**可运行的原型**：mDNS 发现、
 
 ## 运行方式
 
+从 Windows 资源管理器拖入一个或多个文件，松到已配对设备的名称或其远控画面上即可发起传输。接收方在「文件」页确认。离线设备的请求会在桌面端保持运行期间排队，等对方上线后发送。
+
 ```bash
 cd apps/desktop
 
@@ -41,6 +43,15 @@ npm run clean              # 删除 out/
 **前九个 `verify` 都不需要 GUI**，可重复运行并给出断言结果，是回归测试的主要手段。
 `verify:mdns` 例外：它必须有 Android 设备在同一局域网，否则必然 FAIL，
 单独跑而不进全套回归。
+
+### Windows 安装包
+
+`npm run dist` 会把 scrcpy 和 FFmpeg 放进安装包。构建机使用 Gyan 的
+[FFmpeg 8.1 essentials x64 发行包](https://github.com/GyanD/codexffmpeg/releases/download/8.1/ffmpeg-8.1-essentials_build.7z)。
+将 `LINKSPACE_FFMPEG_DIR` 指向解压后包含 `bin/ffmpeg.exe`、`LICENSE` 和
+`README.txt` 的目录。使用 Scoop 安装了对应版本的 `ffmpeg-essentials` 时可省略该变量。
+打包脚本校验可执行文件的 SHA-256，并把上游许可、构建选项和源代码链接随程序分发。
+已安装的 LinkSpace 优先调用 `resources/ffmpeg/ffmpeg.exe`。
 
 ### 双向免确认控制与低延迟画面传输（2026-11-05 最新）
 
@@ -255,7 +266,6 @@ ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" node node_modules/elec
 
 - 多显示器副屏贴边可能误触发边缘穿越（边缘判定以主屏为基准，见审查报告 P3）
 - 控制端 pending 请求不随对端断连即时清理（有 30s 超时兜底，见审查报告 P3）
-- 界面里的「发送文件」用系统文件选择框，尚无拖拽发送
 - `platform.ts` 中保留了「已知 winget 安装路径」作为开发期兜底，**正式分发时必须移除**，改为随安装包提供 scrcpy（`scripts/stage-scrcpy.mjs` 已具备该能力）
 - 设置项有限：剪贴板开关已持久化（`profile.json`），其余参数仍硬编码
 - 日志只输出到控制台，未落盘（脱敏规则已写在 `log.ts` 注释中）

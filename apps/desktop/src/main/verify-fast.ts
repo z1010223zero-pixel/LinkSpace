@@ -3,6 +3,7 @@
 // 抓屏（ddagrab）需要交互式桌面会话，这里不测；真机自检看 host 的 [fast-stream] 日志。
 
 import { spawnSync } from 'node:child_process'
+import { ScreenStreamReceiver, ScreenStreamService } from './screen-stream'
 import {
   AuSplitter,
   FAST_FLAG_KEY,
@@ -44,6 +45,35 @@ function makeAu(key: boolean, sc: Buffer = SC4, bodyLen = 20): Buffer {
 
 async function main(): Promise<void> {
   console.log('\n=== 高性能投屏 · 无头测试 ===\n')
+
+  // 走实际 stdout 管道。两次写入横跨旧的 2ms 定时器，末帧以 EOF 结束。
+  for (const code of [0, 1]) {
+    const keyframe = makeAu(true)
+    const tail = makeAu(false)
+    const split = keyframe.length - 8
+    const stream = Buffer.concat([keyframe, tail])
+    const producer = [
+      `const bytes = Buffer.from('${stream.toString('base64')}', 'base64')`,
+      `process.stdout.write(bytes.subarray(0, ${split}))`,
+      `setTimeout(() => process.stdout.write(bytes.subarray(${split})), 50)`,
+      `process.exitCode = ${code}`
+    ].join('\n')
+    const service = new ScreenStreamService()
+    const frames: Buffer[] = []
+    await new Promise<void>((resolve, reject) => {
+      service.onEnded = resolve
+      service.startFast({
+        ffmpegPath: process.execPath,
+        args: ['-e', producer],
+        onAu: (au) => frames.push(au),
+        onFastFailed: (reason) => reject(new Error(reason))
+      })
+    })
+    check(`跨 50ms 分块保持关键帧完整（exit=${code}）`, keyframe.equals(frames[0] ?? Buffer.alloc(0)))
+    check('仅正常 EOF 发送末帧', code === 0
+      ? frames.length === 2 && tail.equals(frames[1]!)
+      : frames.length === 1)
+  }
 
   console.log('1. AU 切分（整块喂入）')
   {
@@ -137,7 +167,7 @@ async function main(): Promise<void> {
     const ddagrab = await hasDdagrab('ffmpeg').catch(() => false)
     const picked = await pickFastCandidate('ffmpeg').catch(() => null)
     console.log(`  ffmpeg 编译含：${encs.join(',') || '(无)'} ddagrab=${ddagrab} picked=${picked?.id ?? 'null'}`)
-    const test = (encoder: string, extra: string[]): void => {
+    const test = async (encoder: string, extra: string[]): Promise<void> => {
       const r = spawnSync(
         'ffmpeg',
         [
@@ -173,10 +203,29 @@ async function main(): Promise<void> {
       // 逐字节重组：所有 AU 拼起来应是原流的前缀
       const joined = Buffer.concat(aus.map((a) => a.au))
       check(`${encoder}：AU 拼接 = 原流前缀（无丢字节）`, r.stdout.subarray(0, joined.length).equals(joined))
+      if (encoder === 'libx264') {
+        // 保持 stdin 打开并只送第一个 GOP，验证首屏无需等待 EOF 或第二个 IDR。
+        const nextKey = aus.findIndex((au, i) => i > 0 && au.key)
+        const receiver = new ScreenStreamReceiver()
+        receiver.setExpectedSize(1280, 720)
+        try {
+          const visible = await new Promise<boolean>((resolve) => {
+            const timer = setTimeout(() => resolve(false), 5000)
+            receiver.start('ffmpeg', (frame) => {
+              clearTimeout(timer)
+              resolve(frame.data.length === 1280 * 720 * 4)
+            })
+            for (const { au } of aus.slice(0, nextKey)) receiver.feed(au)
+          })
+          check('反向投屏在第二个关键帧之前显示首屏', nextKey > 0 && visible)
+        } finally {
+          receiver.stop()
+        }
+      }
     }
-    test('libx264', ['-preset', 'ultrafast', '-tune', 'zerolatency'])
+    await test('libx264', ['-preset', 'ultrafast', '-tune', 'zerolatency'])
     if (encs.includes('h264_qsv')) {
-      test('h264_qsv', ['-preset', 'veryfast', '-look_ahead', '0', '-async_depth', '1', '-b:v', '6M'])
+      await test('h264_qsv', ['-preset', 'veryfast', '-look_ahead', '0', '-async_depth', '1', '-b:v', '6M'])
     }
   }
 

@@ -2,6 +2,11 @@ package cn.linkspace.client.ui
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +32,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,10 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.changedToUp
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,53 +48,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.linkspace.client.service.InputController
 import cn.linkspace.client.service.LinkSpaceService
 
-/**
- * 触控板模式：Android 作为键鼠控制端（协议 4.6）。
- * 从 MainActivity.kt 原样搬移（docs/ui-redesign-android.md §5），
- * 逻辑与手势语义不动。
- *
- * 视觉重排（2026-11-03，用户两次说平板是“旧 UI”后追加）：
- * 只改视觉，不动行为。按 LinkSpaceTheme 走——品牌色 #2F6BFF、
- * 浅色主调、token 字号/间距/圆角，与概览页同一套；大面积触控区
- * 保留深色（DarkStreamScheme，与投屏画面同款）。具体：
- * 1. 顶栏：标题进 titleLarge（20sp）、加在线绿点、“结束控制”
- *    改危险红描边按钮；
- * 2. 按键行/输入框/灵敏度：字号进 token（bodyLarge/bodySmall）、
- *    间距进 LinkSpaceSpacing；
- * 3. 触控板区：包 DarkStreamScheme 深色、圆角 large（12dp）；
- * 4. “按住拖拽”激活态：默认 M3 tertiary（紫，不在主题内）改
- *    品牌深蓝 BrandPressed。
- * 确认弹窗逻辑（eb3ea7a 的 early return）不在本文件，别碰。
- * 多显示器 AlertDialog 行为不动。
- * 交互约定：
- *   - 单指拖动 = 相对移动光标（本地虚拟光标按灵敏度累积，跨手势保持——
- *     抬起再按不跳点；协议仍发绝对坐标，桌面端零改动）
- *   - 轻点 = 左键单击；「按住拖拽」开关 = 左键保持按下
- *   - 双指拖动 = 滚轮（一档约 48px）
- *   - 文本框 = 键盘输入（美式布局字符映射，IME 中文跳过）；
- *     Ctrl/Alt 为粘滞修饰键，输一个字符即自动释放
- */
+/** Android touchpad and keyboard for the current desktop input session. */
 @Composable
-fun TouchpadScreen(service: LinkSpaceService) {
-    val controller = service.input
+fun TouchpadScreen(service: LinkSpaceService, controller: InputController = service.input) {
     val context = LocalContext.current
 
-    // 事件坐标空间 = 请求时声明的本机屏幕尺寸，两者必须一致
-    val metrics = remember { context.resources.displayMetrics }
-    val screenW = remember { metrics.widthPixels.coerceAtLeast(1) }
-    val screenH = remember { metrics.heightPixels.coerceAtLeast(1) }
+    val session by service.inputState.collectAsStateWithLifecycle()
+    val metrics = context.resources.displayMetrics
+    val screen = session.ownScreen ?: InputController.Screen(
+        metrics.widthPixels.coerceAtLeast(1), metrics.heightPixels.coerceAtLeast(1)
+    )
 
     var dragLeft by remember { mutableStateOf(false) }
     var ctrlSticky by remember { mutableStateOf(false) }
     var altSticky by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
-    var scrollAccum by remember { mutableStateOf(0f) }
-
-    // 相对移动的虚拟光标：初始在屏幕中央，跨手势保持（T7 走查：绝对映射
-    // 导致「抬起再按从手指新位置开始」的滑移感 + 灵敏度被屏幕比例钉死）
-    var curX by remember { mutableStateOf(screenW / 2f) }
-    var curY by remember { mutableStateOf(screenH / 2f) }
-    // 灵敏度可调并持久化（T7 走查：绝对映射下移动很慢且无法调节）
+    DisposableEffect(controller) {
+        onDispose {
+            if (dragLeft) controller.sendEvents(listOf(InputController.up("left")))
+        }
+    }
     val prefs = remember { context.getSharedPreferences("linkspace", Context.MODE_PRIVATE) }
     var sensitivity by remember {
         mutableStateOf(prefs.getFloat("touchpadSensitivity", 2.0f))
@@ -128,7 +103,7 @@ fun TouchpadScreen(service: LinkSpaceService) {
     // 原先嵌在下方标题行的 Row 作用域里，位置隐蔽；现挂到屏根部，行为不变。
     val displayChoices by service.streamDisplays.collectAsStateWithLifecycle()
 
-    Column(Modifier.fillMaxSize().padding(LinkSpaceSpacing.md)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(LinkSpaceSpacing.md)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 在线状态点（概览页同款）：控制会话进行中 = 绿
             Box(
@@ -140,7 +115,7 @@ fun TouchpadScreen(service: LinkSpaceService) {
             Column(Modifier.weight(1f)) {
                 Text("正在控制电脑", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "单指移动 · 轻点单击 · 双指滚动 · 下方输入文字",
+                    "单指移动 · 双指轻点右键 · 双指滑动滚动",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -165,18 +140,19 @@ fun TouchpadScreen(service: LinkSpaceService) {
         }
 
         // ---------- 特殊按键行 ----------
-        Row(horizontalArrangement = Arrangement.spacedBy(LinkSpaceSpacing.sm), modifier = Modifier.padding(vertical = LinkSpaceSpacing.sm)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LinkSpaceSpacing.sm),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = LinkSpaceSpacing.sm)) {
             FilledTonalButton(onClick = { send(listOf(InputController.key(0x1B, true), InputController.key(0x1B, false))) }) { Text("Esc") }
             FilledTonalButton(onClick = { send(InputController.tap(0x09)) }) { Text("Tab") }
             FilledTonalButton(onClick = { send(InputController.tap(0x0D)) }) { Text("Enter") }
             FilledTonalButton(onClick = { send(InputController.tap(0x08)) }) { Text("退格") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(LinkSpaceSpacing.sm)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LinkSpaceSpacing.sm),
+            modifier = Modifier.horizontalScroll(rememberScrollState())) {
             FilledTonalButton(onClick = { send(InputController.tap(0x25)) }) { Text("←") }
             FilledTonalButton(onClick = { send(InputController.tap(0x26)) }) { Text("↑") }
             FilledTonalButton(onClick = { send(InputController.tap(0x28)) }) { Text("↓") }
             FilledTonalButton(onClick = { send(InputController.tap(0x27)) }) { Text("→") }
-            Spacer(Modifier.weight(1f))
             FilledTonalButton(
                 onClick = { keyboardOpen = !keyboardOpen },
                 colors = ButtonDefaults.filledTonalButtonColors(
@@ -314,88 +290,10 @@ fun TouchpadScreen(service: LinkSpaceService) {
                 .defaultMinSize(minHeight = 240.dp)
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        var downAt = 0L
-                        var moved = false
-                        var twoFinger = false
-                        // move 攒批：每帧一条消息的话 TLS+TCP 开销会让指针
-                        // 视觉卡顿（用户实测）。攒满 16 条或 30ms 合并发送，
-                        // 一条消息多个事件由桌面一次 SendInput 注入。
-                        // up/轻点/滚轮不攒——flush 保证 move 先于 click 落地
-                        val moveBatch = mutableListOf<org.json.JSONObject>()
-                        var lastFlushAt = 0L
-                        fun flushMoves() {
-                            if (moveBatch.isNotEmpty()) {
-                                send(moveBatch)
-                                moveBatch.clear()
-                            }
-                            lastFlushAt = System.currentTimeMillis()
-                        }
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val pressed = event.changes.filter { it.pressed }
-                            if (pressed.size >= 2) {
-                                flushMoves()
-                                // 双指滚动：纵向位移累计成一档档的滚轮刻度。
-                                // 上滑 = 内容向上 = 滚轮向上（Windows 正值 = 向上滚）
-                                twoFinger = true
-                                var dy = 0f
-                                pressed.forEach { dy += it.positionChange().y }
-                                scrollAccum += dy / pressed.size
-                                while (kotlin.math.abs(scrollAccum) >= 48f) {
-                                    val tick = if (scrollAccum > 0) -1 else 1
-                                    send(listOf(InputController.wheel(0, tick)))
-                                    scrollAccum -= tick * 48f
-                                }
-                                event.changes.forEach {
-                                    if (it.positionChange() != androidx.compose.ui.geometry.Offset.Zero) it.consume()
-                                }
-                            } else if (pressed.size == 1) {
-                                val c = pressed.first()
-                                if (c.changedToDown()) twoFinger = false
-                                if (!twoFinger) {
-                                    if (c.changedToDown()) {
-                                        downAt = System.currentTimeMillis()
-                                        moved = false
-                                    }
-                                    val delta = c.positionChange()
-                                    if (delta != androidx.compose.ui.geometry.Offset.Zero) {
-                                        moved = moved || kotlin.math.abs(delta.x) > 2f ||
-                                            kotlin.math.abs(delta.y) > 2f
-                                        // 相对移动：位移 × 灵敏度累积进虚拟光标，
-                                        // 手指抬起再按不重置（滑移修复）
-                                        curX = (curX + delta.x * sensitivity)
-                                            .coerceIn(0f, (screenW - 1).toFloat())
-                                        curY = (curY + delta.y * sensitivity)
-                                            .coerceIn(0f, (screenH - 1).toFloat())
-                                        moveBatch.clear()
-                                        moveBatch.add(InputController.move(curX.toInt(), curY.toInt()))
-                                        val now = System.currentTimeMillis()
-                                        if (now - lastFlushAt >= 8) flushMoves()
-                                        c.consume()
-                                    }
-                                }
-                            } else {
-                                // 全部抬起：先发掉攒着的 move 再判轻点（保序）——
-                                // 抬起帧 pressed=0，轻点判定放在 pressed.size==1
-                                // 分支里永远不可达（移交清单 Bug1 死代码）
-                                flushMoves()
-                                val up = event.changes.firstOrNull { it.changedToUp() }
-                                if (up != null && !twoFinger &&
-                                    System.currentTimeMillis() - downAt < 250 && !moved
-                                ) {
-                                    send(listOf(InputController.down("left"), InputController.up("left")))
-                                }
-                                twoFinger = false
-                                scrollAccum = 0f
-                            }
-                        }
-                    }
-                }
+                .remoteTouchSurface(controller, screen, RemoteControlMode.Pointer, sensitivity, leftLocked = dragLeft)
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("触控板", color = DarkStreamScheme.onSurfaceVariant)
+                Text(if (dragLeft) "左键已按住 · 滑动拖拽" else "轻点左键 · 长按后滑动拖拽", color = DarkStreamScheme.onSurfaceVariant)
             }
         }
         } // MaterialTheme(DarkStreamScheme) — 触控区深色包围结束
@@ -404,6 +302,7 @@ fun TouchpadScreen(service: LinkSpaceService) {
         Row(horizontalArrangement = Arrangement.spacedBy(LinkSpaceSpacing.sm)) {
             Button(
                 modifier = Modifier.weight(1f),
+                enabled = !dragLeft,
                 onClick = { send(listOf(InputController.down("left"), InputController.up("left"))) }
             ) { Text("左键") }
             Button(

@@ -1,8 +1,11 @@
 package cn.linkspace.client
 
 import androidx.compose.foundation.background
+import android.view.MotionEvent
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -20,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,10 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.changedToUp
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -42,7 +52,6 @@ import cn.linkspace.client.ui.LinkSpaceShapes
 import cn.linkspace.client.ui.LinkSpaceSpacing
 import cn.linkspace.client.ui.LinkSpaceStatusColors
 import cn.linkspace.client.ui.STREAM_MODE_OPTIONS
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 小球直径 52dp（用户 2026-10-31“右上角按钮点不到”重做方案的尺寸，不动）。 */
@@ -58,12 +67,13 @@ private val PillMenuWidth = 210.dp
  *   被系统状态栏遮挡，也不挡常看区域
  * - 点按小球展开控制菜单（触控模式 / 分辨率 / 串流引擎 / 剪贴板 / 退出投屏），
  *   项为大号 Surface，hit 区充裕。
- * - 球面字标随模式变化：「指」= 点哪指哪，「跟」= 滑动跟随
+ * - 球面显示当前操作模式
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun FloatingControlPill(
-    relativeMode: Boolean,
-    onToggleMode: () -> Unit,
+    modeLabel: String,
+    onSelectMode: () -> Unit,
     scaleWidth: Int,
     onSelectScaleWidth: (Int) -> Unit,
     onExit: () -> Unit,
@@ -80,7 +90,7 @@ fun FloatingControlPill(
 
     var offset by remember { mutableStateOf(IntOffset(-1, -1)) } // x=-1 未初始化
     var menuExpanded by remember { mutableStateOf(false) }
-    var dragMoved by remember { mutableStateOf(false) }
+    var dockLeft by remember { mutableStateOf(false) }
     var containerSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
     fun clampTo(pos: IntOffset): IntOffset {
@@ -91,19 +101,55 @@ fun FloatingControlPill(
         )
     }
 
+    val slop = LocalViewConfiguration.current.touchSlop
+    val dragPill = remember(containerSize, slop) {
+        var down = Offset.Zero
+        var origin = IntOffset.Zero
+        var moved = false
+        val handle: (MotionEvent) -> Boolean = { event ->
+            // Raw screen coordinates stay stable as the pill moves under the finger.
+            val delta = Offset(event.rawX, event.rawY) - down
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    down = Offset(event.rawX, event.rawY)
+                    origin = offset
+                    moved = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (delta.getDistance() > slop) moved = true
+                    if (moved) {
+                        menuExpanded = false
+                        offset = clampTo(origin + IntOffset(delta.x.roundToInt(), delta.y.roundToInt()))
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (moved) {
+                        dockLeft = offset.x < (containerSize.width - pillPx) / 2
+                        offset = clampTo(IntOffset(if (dockLeft) marginPx else containerSize.width - pillPx - marginPx, offset.y))
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        menuExpanded = !menuExpanded
+                    }
+                }
+            }
+            true
+        }
+        handle
+    }
+
     Box(
         modifier
             .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .onSizeChanged { containerSize = it }
     ) {
-        // 首次位置：右上角、状态栏下方
-        if (offset.x < 0 && containerSize.width > 0) {
-            offset = clampTo(
-                IntOffset(containerSize.width - pillPx - marginPx, with(density) { 64.dp.toPx().roundToInt() })
-            )
+        LaunchedEffect(containerSize) {
+            if (containerSize.width > 0) {
+                val y = if (offset.y < 0) with(density) { 64.dp.roundToPx() } else offset.y
+                offset = clampTo(IntOffset(if (dockLeft) marginPx else containerSize.width - pillPx - marginPx, y))
+            }
         }
 
-        // 菜单：贴在小球左侧
+        // Open toward the center so a docked pill cannot cover the menu options.
         if (menuExpanded && offset.x >= 0) {
             val scrollState = rememberScrollState()
             Surface(
@@ -113,8 +159,8 @@ fun FloatingControlPill(
                 modifier = Modifier
                     .offset {
                         IntOffset(
-                            (offset.x - with(density) { PillMenuWidth.toPx().roundToInt() })
-                                .coerceAtLeast(marginPx),
+                            (if (dockLeft) offset.x + pillPx else offset.x - with(density) { PillMenuWidth.roundToPx() })
+                                .coerceIn(marginPx, (containerSize.width - with(density) { PillMenuWidth.roundToPx() } - marginPx).coerceAtLeast(marginPx)),
                             offset.y.coerceIn(
                                 marginPx,
                                 (containerSize.height - with(density) { 440.dp.toPx().roundToInt() })
@@ -127,7 +173,7 @@ fun FloatingControlPill(
                 Column(
                     modifier = Modifier
                         .padding(6.dp)
-                        .heightIn(max = 440.dp)
+                        .heightIn(max = minOf(440.dp, with(density) { (containerSize.height - 2 * marginPx).coerceAtLeast(1).toDp() }))
                         .verticalScroll(scrollState)
                 ) {
                     if (latencyText != null) {
@@ -139,9 +185,9 @@ fun FloatingControlPill(
                         )
                     }
                     MenuAction(
-                        label = if (relativeMode) "触控：滑动跟随 ✓" else "触控：点哪指哪 ✓",
+                        label = "操作模式 · $modeLabel",
                         onClick = {
-                            onToggleMode()
+                            onSelectMode()
                             menuExpanded = false
                         }
                     )
@@ -199,60 +245,24 @@ fun FloatingControlPill(
             Modifier
                 .offset { IntOffset(offset.x.coerceAtLeast(marginPx), offset.y.coerceAtLeast(marginPx)) }
                 .size(PillSize)
+                .systemGestureExclusion()
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "投屏操作菜单，当前$modeLabel"
+                    onClick("投屏操作菜单") {
+                        menuExpanded = !menuExpanded
+                        true
+                    }
+                }
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f), CircleShape)
                 .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), CircleShape)
-                .pointerInput(containerSize) {
-                    awaitPointerEventScope {
-                        var startTouch = Offset.Zero
-                        var startOffset = Offset.Zero
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val c = ev.changes.firstOrNull() ?: continue
-                            if (c.changedToDown()) {
-                                startTouch = c.position
-                                startOffset = Offset(offset.x.toFloat(), offset.y.toFloat())
-                                dragMoved = false
-                            }
-                            val delta = c.positionChange()
-                            if (c.pressed && delta != Offset.Zero) {
-                                if (!dragMoved &&
-                                    (abs(c.position.x - startTouch.x) > 12f ||
-                                        abs(c.position.y - startTouch.y) > 12f)
-                                ) {
-                                    dragMoved = true
-                                }
-                                if (dragMoved) {
-                                    offset = clampTo(
-                                        IntOffset(
-                                            startOffset.x.roundToInt() + (c.position.x - startTouch.x).roundToInt(),
-                                            startOffset.y.roundToInt() + (c.position.y - startTouch.y).roundToInt()
-                                        )
-                                    )
-                                }
-                                c.consume()
-                            }
-                            if (c.changedToUp()) {
-                                if (!dragMoved) {
-                                    menuExpanded = !menuExpanded
-                                } else {
-                                    // 吸附到最近左右边缘
-                                    val dockLeft = offset.x < (containerSize.width - pillPx) / 2
-                                    offset = IntOffset(
-                                        if (dockLeft) marginPx else containerSize.width - pillPx - marginPx,
-                                        offset.y
-                                    )
-                                }
-                                c.consume()
-                            }
-                        }
-                    }
-                },
+                .pointerInteropFilter(onTouchEvent = dragPill),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                if (relativeMode) "跟" else "指",
+                modeLabel.takeLast(2),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 20.sp,
+                fontSize = 16.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
             )
         }

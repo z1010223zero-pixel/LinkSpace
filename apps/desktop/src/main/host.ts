@@ -289,6 +289,7 @@ export class Host {
   private readonly renameLastAt = new Map<string, number>()
   /** 发起连接时记住的服务名 → 连接，供 UI 按发现列表里的服务名找回连接 */
   private readonly serviceConns = new Map<string, Connection>()
+  private readonly fileDials = new Map<string, Promise<void>>()
   /** 对端可达端点。只有主动连出去时才知道对方的监听端口 */
   private readonly endpoints = new Map<string, { host: string; port: number }>()
   /** 已连接但身份尚未声明完成的端点，announce 到达后提升到 endpoints */
@@ -536,7 +537,7 @@ export class Host {
       }
       // 端点先登记再补发：waiting 任务对端 accept 后要立即推送，
       // 推送依赖 endpoints 里的 host/port
-      this.flushWaitingOffers(conn)
+      if (ep) this.flushWaitingOffers(conn)
     })
 
     this.pairing
@@ -585,7 +586,12 @@ export class Host {
       isPaired: () => this.trust.list().length > 0
     })
     this.discovery
-      .on('up', (svc) => this.emit('discovered', svc))
+      .on('up', (svc) => {
+        this.emit('discovered', svc)
+        const waiting = this.transfers.list().find((task) => task.state === 'waiting' &&
+          task.direction === 'send' && task.peerId.slice(0, 12) === svc.idPrefix)
+        if (waiting) void this.connectForFiles(waiting.peerId, svc)
+      })
       .on('down', (svc) => this.emit('lost', svc))
     this.discovery.start()
   }
@@ -733,6 +739,35 @@ export class Host {
 
   // ---------- 文件传输 ----------
 
+  private fileConnection(peerId: string): Connection | undefined {
+    // A desktop sender needs the receiver's listening port. Android handles
+    // transfer.offer on its server-side control connection.
+    return [...this.serviceConns.values()].find((conn) => conn.peerId === peerId)
+  }
+
+  private async connectForFiles(peerId: string, svc: DiscoveredService): Promise<void> {
+    if (this.fileConnection(peerId) || !this.trust.hasScope(peerId, 'file')) return
+    const pending = this.fileDials.get(peerId)
+    if (pending) return pending
+    const dial = (async () => {
+      try {
+        const conn = await this.connect(svc)
+        if (!await this.pairing!.waitIdentity(conn) || conn.peerId !== peerId) {
+          conn.close(4006, 'unexpected file recipient')
+        }
+        // The authenticated announce registers the endpoint and flushes the queue.
+      } catch (err) {
+        log.warn(`文件传输连接未就绪，任务继续排队：${String(err)}`)
+      }
+    })()
+    this.fileDials.set(peerId, dial)
+    try {
+      await dial
+    } finally {
+      this.fileDials.delete(peerId)
+    }
+  }
+
   /**
    * 发起传输。返回任务，随后由 UI 等对端 accept。
    *
@@ -742,7 +777,7 @@ export class Host {
    * 没有意义——信任都不存在，「等它上线」无从谈起，维持明确报错。
    */
   async offerFiles(peerId: string, files: TransferFile[]): Promise<TransferTask> {
-    const conn = this.peers.get(peerId)
+    const conn = this.fileConnection(peerId)
     if (!conn) {
       if (!this.trust.isKnown(peerId) || !this.trust.hasScope(peerId, 'file')) {
         throw new Error(`设备 ${peerId} 未连接或没有文件传输授权`)
@@ -752,6 +787,12 @@ export class Host {
       })
       log.info(`对端 ${peerId} 离线，传输任务 ${waiting.id} 挂起等待其上线`)
       this.emit('transferChanged', waiting)
+      const ready = this.fileConnection(peerId)
+      if (ready) this.flushWaitingOffers(ready)
+      else {
+        const svc = this.discovery?.list().find((d) => d.idPrefix === peerId.slice(0, 12))
+        if (svc) await this.connectForFiles(peerId, svc)
+      }
       return waiting
     }
     if (!this.trust.hasScope(peerId, 'file')) {

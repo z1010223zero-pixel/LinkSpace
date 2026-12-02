@@ -1,5 +1,7 @@
 package cn.linkspace.client.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,8 +75,8 @@ fun StreamTopBar(
     deviceName: String,
     scaleWidth: Int,
     latencyText: String? = null,
-    relativeMode: Boolean,
-    onToggleMode: () -> Unit,
+    modeLabel: String,
+    onSelectMode: () -> Unit,
     clipboardEnabled: Boolean,
     onClipboardToggle: (Boolean) -> Unit,
     onSelectScaleWidth: (Int) -> Unit,
@@ -151,6 +153,7 @@ fun StreamTopBar(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(
                             horizontal = LinkSpaceSpacing.md,
                             vertical = LinkSpaceSpacing.sm
@@ -179,32 +182,10 @@ fun StreamTopBar(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(LinkSpaceSpacing.sm)) {
-                        FilterChip(
-                            selected = !relativeMode,
-                            onClick = {
-                                if (relativeMode) onToggleMode()
-                                expanded = false
-                            },
-                            label = { Text("点哪指哪", fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = LinkSpaceColors.Brand,
-                                selectedLabelColor = androidx.compose.ui.graphics.Color.White
-                            )
-                        )
-                        FilterChip(
-                            selected = relativeMode,
-                            onClick = {
-                                if (!relativeMode) onToggleMode()
-                                expanded = false
-                            },
-                            label = { Text("滑动跟随", fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = LinkSpaceColors.Brand,
-                                selectedLabelColor = androidx.compose.ui.graphics.Color.White
-                            )
-                        )
-                    }
+                    OutlinedButton(onClick = {
+                        expanded = false
+                        onSelectMode()
+                    }) { Text("操作模式 · $modeLabel") }
 
                     // 串流管线：自动 / 高性能硬解（DXGI+硬编+Surface硬解） / 兼容软解
                     Text(

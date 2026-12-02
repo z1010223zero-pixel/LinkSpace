@@ -3,7 +3,7 @@
 // 只暴露 src/shared/types.ts 中 LinkSpaceApi 声明的方法，
 // 不暴露 ipcRenderer 本身，避免 renderer 任意调用 channel。
 
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   DeviceBindingView,
   DeviceEdge,
@@ -98,6 +98,14 @@ const api: LinkSpaceApi = {
     ipcRenderer.invoke('transfer:pickAndOffer', peerId) as Promise<
       IpcResult<TransferTaskView | null>
     >,
+
+  offerDroppedFiles: async (peerId, files) => {
+    const paths = files.map((file) => webUtils.getPathForFile(file))
+    if (paths.some((path) => !path)) {
+      return { ok: false, error: { code: 'INVALID_FILE', message: '请从文件资源管理器拖入本地文件', retryable: false } }
+    }
+    return ipcRenderer.invoke('transfer:offerDropped', peerId, paths)
+  },
 
   getDeviceLayout: () => ipcRenderer.invoke('layout:get') as Promise<string[]>,
 

@@ -197,7 +197,7 @@ export class AuSplitter {
   }
 
   /** 当前未结算的 AU 是否已经包含至少一个 VCL 切片（NAL type 1 或 5） */
-  hasPendingVcl(): boolean {
+  private hasPendingVcl(): boolean {
     if (this.start < 0) return false
     const b = this.buf
     for (let i = this.start; i + 3 < b.length; i++) {
@@ -211,8 +211,7 @@ export class AuSplitter {
   }
 
   /**
-   * 立即结算当前缓冲中的 AU（供实时流在 OS 管道单包冲刷完毕时零等待吐帧，
-   * 消除「等下一帧 AUD 才出上一帧」的 16~33ms 固有延迟与静止画面尾帧滞留）。
+   * 正常读到编码输出的 EOF 后取出末帧。活流中的帧边界由下一个 AUD 确定。
    */
   flushPending(): { au: Buffer; key: boolean } | null {
     if (this.start < 0 || !this.hasPendingVcl()) return null
@@ -259,7 +258,7 @@ function runCapture(
       clearTimeout(timer)
       resolve({ code: -1, stdout: Buffer.concat(outs), stderr: errText })
     })
-    proc.on('exit', (code) => {
+    proc.on('close', (code) => {
       clearTimeout(timer)
       resolve({ code, stdout: Buffer.concat(outs), stderr: errText })
     })
@@ -302,7 +301,7 @@ export async function probeEncoder(
   const r = await runCapture(ffmpegPath, full, 4000)
   const splitter = new AuSplitter()
   const aus = splitter.push(r.stdout)
-  const tailAu = splitter.flushPending()
+  const tailAu = r.code === 0 ? splitter.flushPending() : null
   if (tailAu) aus.push(tailAu)
   const hasKey = aus.some((a) => a.key)
   if (r.stdout.length > 100 && hasKey) {
@@ -325,7 +324,7 @@ export async function probeCandidate(
   const r = await runCapture(ffmpegPath, args, 5000)
   const splitter = new AuSplitter()
   const aus = splitter.push(r.stdout)
-  const tailAu = splitter.flushPending()
+  const tailAu = r.code === 0 ? splitter.flushPending() : null
   if (tailAu) aus.push(tailAu)
   const hasKey = aus.some((a) => a.key)
   if (r.stdout.length > 500 && hasKey) {

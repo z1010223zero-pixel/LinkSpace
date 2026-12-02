@@ -36,6 +36,7 @@ import cn.linkspace.client.ui.AppNavShell
 import cn.linkspace.client.ui.ControlledByBanner
 import cn.linkspace.client.ui.DeviceDetailInfo
 import cn.linkspace.client.ui.DeviceDetailSheet
+import cn.linkspace.client.ui.AndroidPairingDialog
 import cn.linkspace.client.ui.DevicesPage
 import cn.linkspace.client.ui.FilesPage
 import cn.linkspace.client.ui.LinkSpaceTheme
@@ -399,6 +400,11 @@ fun MainScreen(service: LinkSpaceService, onClipboardToggle: (Boolean) -> Unit) 
     var nameDraft by remember { mutableStateOf("") }
 
     // ---------- 发送文件 ----------
+    var pairingTarget by remember { mutableStateOf<DiscoveredService?>(null) }
+    val beginPairing: (DiscoveredService) -> Unit = { peer ->
+        selectedDevice = null
+        pairingTarget = peer
+    }
     var sendTarget by remember { mutableStateOf<DiscoveredService?>(null) }
     var pendingFiles by remember { mutableStateOf<List<OutgoingFile>>(emptyList()) }
     var sending by remember { mutableStateOf(false) }
@@ -486,6 +492,7 @@ fun MainScreen(service: LinkSpaceService, onClipboardToggle: (Boolean) -> Unit) 
                             )
                             NavPage.DEVICES -> DevicesPage(
                                 service = service,
+                                onPair = beginPairing,
                                 now = now,
                                 isLandscape = isLandscape,
                                 selected = selectedDevice,
@@ -557,6 +564,7 @@ fun MainScreen(service: LinkSpaceService, onClipboardToggle: (Boolean) -> Unit) 
                 val info = selectedDevice!!
                 DeviceDetailSheet(
                     info = info,
+                    onPair = beginPairing,
                     onDismiss = { selectedDevice = null },
                     onControl = ::requestControl,
                     onExtend = ::requestExtend,
@@ -571,6 +579,10 @@ fun MainScreen(service: LinkSpaceService, onClipboardToggle: (Boolean) -> Unit) 
                     onStopStream = { service.stopReverseStream() },
                     onStopExtend = { service.stopDisplayExtend() },
                 )
+            }
+
+            pairingTarget?.let { peer ->
+                AndroidPairingDialog(peer, service, board, onDismiss = { pairingTarget = null })
             }
 
             // ---------- 发送确认对话框 ----------

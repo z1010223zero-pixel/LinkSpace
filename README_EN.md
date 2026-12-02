@@ -14,6 +14,20 @@
 
 </div>
 
+## Downloads
+
+| Platform | Version | Download |
+|---|---|---|
+| Windows 10 / 11 (x64) | 0.1.2 | [Installer (EXE)][win-setup] · [Portable ZIP][win-zip] |
+| Android 8.0 or later | 0.1.3 | [Phone and tablet APK][android-apk] |
+
+[Release notes and SHA-256 checksums][release]
+
+[release]: https://github.com/z1010223zero-pixel/LinkSpace/releases/tag/v0.1.3
+[win-setup]: https://github.com/z1010223zero-pixel/LinkSpace/releases/download/v0.1.3/LinkSpace-v0.1.2-windows-x64-Setup.exe
+[win-zip]: https://github.com/z1010223zero-pixel/LinkSpace/releases/download/v0.1.3/LinkSpace-v0.1.2-windows-x64-portable.zip
+[android-apk]: https://github.com/z1010223zero-pixel/LinkSpace/releases/download/v0.1.3/LinkSpace-v0.1.3-android.apk
+
 ---
 
 ## 📖 Introduction
@@ -33,7 +47,7 @@ In LinkSpace, any device can act as both controller and controlled client, enabl
   - Hardware keyboard pass-through with Pinyin IME composition and clipboard text entry.
   - Mouse right-click maps to Android Back, and middle-click maps to Home.
 - **Tablet Controls PC**:
-  - Full-screen high-definition PC desktop streaming with both direct-touch ("touch where you see") and relative touchpad modes.
+  - View the PC desktop full screen. Use the floating menu to choose direct touch, relative pointer, or view only. LinkSpace remembers the selection. Tap to left-click, hold then slide to drag, tap with two fingers to right-click, or slide two fingers to scroll.
   - On-screen touch keys, virtual software keyboard, and two-finger scroll gestures.
   - Multi-monitor picker allows switching between different PC displays in one click.
 
@@ -61,6 +75,7 @@ In LinkSpace, any device can act as both controller and controlled client, enabl
   - When tablet controls the PC, LinkSpace automatically wakes sleeping PC monitors via native Win32 power execution state APIs.
 
 ### 📁 5. High-Speed LAN File Transfer
+- Send files directly from Windows File Explorer. Two Android phones or tablets can also pair and exchange files without a PC.
 - Concurrent chunked file streaming with resume support and SHA-256 integrity verification.
 - Safe auto-renaming prevents accidental overwrites on the receiver.
 
@@ -120,8 +135,8 @@ graph LR
 ## 🚀 Quick Start
 
 ### 1. Windows Desktop
-- **Installer**:
-  Download and run `LinkSpace Setup 0.1.0.exe`.
+- **Install.** Run the [installer][win-setup], or extract the [portable ZIP][win-zip] and launch LinkSpace. Both include FFmpeg for screen sharing.
+- **Send files.** Drag one or more files from File Explorer into LinkSpace and drop them on the recipient’s device name. If its remote screen is open, you can drop files directly onto the screen. The transfer starts when the recipient chooses **Accept** on the Files page.
 - **Run from Source**:
   ```bash
   cd apps/desktop
@@ -130,8 +145,8 @@ graph LR
   ```
 
 ### 2. Android Client
-- **Install**:
-  Install `app-debug.apk` onto your tablet or phone.
+- **Install or update.** Open the [Android APK][android-apk]. If you have a v0.1.0 through v0.1.2 build distributed by this project, choose **Update** to keep your pairings and app data.
+- **Android-to-Android file transfer**: Connect both devices to the same LAN. In Devices, select the other device, tap Pair and enter the six-digit code displayed on its Overview page. Either device can then send files from device details. The recipient accepts the offer on the Files page.
 - **Permissions**:
   1. Enable **LinkSpace Remote Input** Accessibility Service (required for touch input injection & lock screen unlock).
   2. Grant notification and foreground service permissions.

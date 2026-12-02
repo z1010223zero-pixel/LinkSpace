@@ -33,8 +33,6 @@ import cn.linkspace.client.service.TrustStore
  * 横屏双窗格：左侧列表 + 右侧详情卡；竖屏列表 + ModalBottomSheet
  *（Sheet 由 MainScreen 挂载，本页只负责选中态）。
  *
- * 顶部说明如实写清配对缺口：安卓端暂不能主动发起配对（设计文档
- * §2.3 第 2 项、§3 问题 5），不做假的“发起配对”按钮。
  */
 @Composable
 fun DevicesPage(
@@ -43,6 +41,7 @@ fun DevicesPage(
     isLandscape: Boolean,
     selected: DeviceDetailInfo?,
     onSelect: (DeviceDetailInfo) -> Unit,
+    onPair: (DiscoveredService) -> Unit,
     onControl: (DiscoveredService) -> Unit,
     onExtend: (DiscoveredService) -> Unit,
     onSendFiles: (DiscoveredService) -> Unit,
@@ -137,6 +136,7 @@ fun DevicesPage(
                         Column(Modifier.padding(LinkSpaceSpacing.lg)) {
                             DeviceDetailContent(
                                 info = selected,
+                                onPair = onPair,
                                 onControl = onControl,
                                 onExtend = onExtend,
                                 onSendFiles = onSendFiles,
@@ -204,7 +204,7 @@ private fun DeviceList(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "配对由电脑端发起：对方在桌面端发起配对后，本机会弹出 6 位配对码，核对一致即完成。",
+                    "两台安卓设备互传时，选中对方并点「配对设备」。配对码显示在对方的「概览」页。与电脑配对时请从电脑发起。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(LinkSpaceSpacing.md),

@@ -22,6 +22,8 @@ import DirectionCard, { type DirectionCapability } from './components/DirectionC
 import DetailCard from './components/DetailCard.vue'
 import SessionBanner, { type BannerItem } from './components/SessionBanner.vue'
 import TransferList from './components/TransferList.vue'
+import { useFileDrop } from './file-drop'
+import { version as desktopVersion } from '../../package.json'
 
 const devices = ref<DeviceView[]>([])
 /** 显式绑定清单（serial↔deviceId），屏幕页绑定入口用 */
@@ -32,6 +34,14 @@ const transferInfo = ref<TransferInfo | null>(null)
 const discovered = ref<DiscoveredDevice[]>([])
 const pairings = ref<Array<{ id: string; peerId: string; displayName: string; deviceType: string; code: string; expiresAt: number }>>([])
 const trusted = ref<TrustedDevice[]>([])
+const fileRecipients = computed(() => trusted.value.filter((t) => t.scope.includes('file')))
+const draggingFiles = useFileDrop(pushNotice)
+
+function dropAttrs(device?: TrustedDevice | null) {
+  return device?.scope.includes('file')
+    ? { 'data-file-peer': device.deviceId, 'data-file-name': device.displayName }
+    : {}
+}
 /** 配对码输入框按设备拆成独立 ref（审计 bug：原来全列表共用一个 codeInput） */
 const codeInputs = ref<Record<string, string>>({})
 const env = ref<EnvInfo | null>(null)
@@ -1167,7 +1177,7 @@ onBeforeUnmount(() => {
       :self-name="selfName"
       :online-text="onlineText"
       :current-page="currentPage"
-      version="v0.1.0 · 原型"
+      :version="`v${desktopVersion}`"
       @navigate="(p) => (currentPage = p)"
     />
 
@@ -1304,6 +1314,7 @@ onBeforeUnmount(() => {
                 <DeviceRow
                   v-for="t in trusted"
                   :key="t.deviceId"
+                  v-bind="dropAttrs(t)"
                   :name="t.displayName"
                   :sub="rowSubForTrusted(t)"
                   :status="isTrustedOnline(t) ? 'online' : 'offline'"
@@ -1366,6 +1377,7 @@ onBeforeUnmount(() => {
                     <DeviceRow
                       v-for="t in recentTrusted"
                       :key="t.deviceId"
+                      v-bind="dropAttrs(t)"
                       :name="t.displayName"
                       :sub="rowSubForTrusted(t)"
                       status="online"
@@ -1386,6 +1398,7 @@ onBeforeUnmount(() => {
                     <DeviceRow
                       v-for="t in trusted"
                       :key="t.deviceId"
+                      v-bind="dropAttrs(t)"
                       :name="t.displayName"
                       :sub="rowSubForTrusted(t)"
                       :status="isTrustedOnline(t) ? 'online' : 'offline'"
@@ -1452,6 +1465,7 @@ onBeforeUnmount(() => {
               <div class="devices-layout__detail">
                 <DetailCard
                   v-if="selectedTrusted"
+                  v-bind="dropAttrs(selectedTrusted)"
                   :device="selectedTrusted"
                   :clipboard-on="clipboardOn"
                   :edge="edgeOf(selectedTrusted.deviceId)"
@@ -1536,6 +1550,7 @@ onBeforeUnmount(() => {
                   v-for="(device, index) in orderedDevices"
                   :key="device.serial"
                   :device="device"
+                  v-bind="dropAttrs(trusted.find((peer) => peer.deviceId === device.deviceId))"
                   :sessions="sessionsFor(device.serial)"
                   :index="index"
                   :dragging="dragSerial === device.serial"
@@ -1646,7 +1661,7 @@ onBeforeUnmount(() => {
           <template v-else-if="currentPage === 'files'">
             <section class="card">
               <h3 class="card__title">文件传输</h3>
-              <p class="card__sub">对方发来的文件会在这里等你确认接收；发送请到设备页选一台已信任的设备。</p>
+              <p class="card__sub">从文件资源管理器拖入文件，松到收件设备上即可发送。在此查看进度和接收请求。</p>
               <TransferList
                 :transfers="transfers"
                 :rates="rates"
@@ -1794,7 +1809,7 @@ onBeforeUnmount(() => {
               <dl class="kv-list">
                 <div class="kv-list__row">
                   <dt class="kv-list__key">版本</dt>
-                  <dd class="kv-list__value">v0.1.0 · 原型</dd>
+                  <dd class="kv-list__value">v{{ desktopVersion }}</dd>
                 </div>
                 <div class="kv-list__row">
                   <dt class="kv-list__key">scrcpy</dt>
@@ -1811,8 +1826,18 @@ onBeforeUnmount(() => {
         </div>
       </main>
 
+      <aside v-if="draggingFiles" class="file-drop-tray" aria-label="选择收件设备">
+        <strong>拖到设备上发送</strong>
+        <div v-if="fileRecipients.length" class="file-drop-tray__targets">
+          <div v-for="peer in fileRecipients" :key="peer.deviceId" v-bind="dropAttrs(peer)" class="file-drop-tray__target">
+            {{ peer.displayName }}
+            <small>{{ isTrustedOnline(peer) ? '在线' : '离线时排队' }}</small>
+          </div>
+        </div>
+        <span v-else>请先在设备页配对并授权文件传输。</span>
+      </aside>
       <footer class="footer">
-        <span>v0.1.0 · 原型</span>
+        <span>v{{ desktopVersion }}</span>
         <span>·</span>
         <span>投屏会话 {{ sessions.length }} 个</span>
         <span>·</span>

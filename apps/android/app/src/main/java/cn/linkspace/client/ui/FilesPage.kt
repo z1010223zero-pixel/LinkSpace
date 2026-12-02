@@ -18,7 +18,7 @@ import cn.linkspace.client.service.TransferTask
 
 /**
  * 文件页：传输列表常驻 + 空状态（TransferList）。
- * 发送入口在设备详情里（选一台已配对的电脑 → 发送文件）。
+ * 发送入口在已配对设备的详情里。
  */
 @Composable
 fun FilesPage(
@@ -42,12 +42,12 @@ fun FilesPage(
                     .onFailure { board.danger(it.message ?: "接收失败") }
             },
             onReject = { task ->
-                service.cancelTransfer(task.id)
+                service.rejectTransfer(task.id)
             },
         )
         Spacer(Modifier.height(LinkSpaceSpacing.md))
         Text(
-            "发送文件：在设备页选一台已配对的电脑 → 发送文件。",
+            "在「设备」中选择已配对的手机、平板或电脑，点「发送文件」。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

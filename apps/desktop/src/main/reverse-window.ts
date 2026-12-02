@@ -13,7 +13,7 @@
 // 1080p 下每帧约 8MB、30fps，走 Mojo 大负载通道；720p 档位可减半。
 // 原型阶段直接转发每帧，不做抽帧（抽帧会让滑动轨迹断点）。
 
-import { BrowserWindow, shell } from 'electron'
+import { BrowserWindow, shell, type WebContents } from 'electron'
 import type { Host } from './host'
 import type { ReverseStreamFrame } from './screen-stream'
 import type { ReverseStreamStatusView } from '../shared/types'
@@ -80,8 +80,8 @@ export class ReverseWindowManager {
     return this.win !== null && !this.win.isDestroyed()
   }
 
-  isOpenFor(peerId: string): boolean {
-    return this.isOpen && this.peerId === peerId
+  isOpenFor(peerId: string, sender?: WebContents): boolean {
+    return this.isOpen && this.peerId === peerId && (!sender || this.win?.webContents === sender)
   }
 
   /**

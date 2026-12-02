@@ -1,11 +1,10 @@
 import { app, BrowserWindow, clipboard, globalShortcut, Menu, powerMonitor, screen, shell } from 'electron'
-import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DeviceManager } from './device-manager'
 import { ScrcpyAdapter } from './scrcpy-adapter'
 import { registerIpc } from './ipc'
-import { locateBinaries, locateVirtualDisplayBinaries, locateVddPackageZip, locateRootdevHelper } from './platform'
+import { locateBinaries, locateFfmpeg, locateVirtualDisplayBinaries, locateVddPackageZip, locateRootdevHelper } from './platform'
 import { VddVirtualDisplayManager } from './extend/vdd-display'
 import { VddDriverManager } from './extend/vdd-driver'
 import { log } from './log'
@@ -65,18 +64,6 @@ const inputLocalScreen = win32
       return { w: vs.w, h: vs.h }
     }
   : undefined
-
-// ffmpeg 探测（屏幕投屏推流用）：PATH 命中即可用，找不到则投屏能力
-// 关闭，平板的 screen.stream.request 会收到「缺少 ffmpeg」回告
-function locateFfmpeg(): string | undefined {
-  try {
-    const r = spawnSync('ffmpeg', ['-version'], { timeout: 5000 })
-    if (r.status === 0) return 'ffmpeg'
-  } catch {
-    /* PATH 里没有 */
-  }
-  return undefined
-}
 
 // 显示器枚举（物理像素）：gdigrab 抓取、SendInput 归一化、DD 帧源与
 // 虚拟显示器差分都以物理像素为基准（GetSystemMetrics 系，实测虚拟屏

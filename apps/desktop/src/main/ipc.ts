@@ -7,6 +7,9 @@
 // 这类活对象。活对象无法结构化克隆，也不该跨进程边界暴露。
 
 import { ipcMain, BrowserWindow, dialog } from 'electron'
+import { stat } from 'node:fs/promises'
+import { basename, isAbsolute } from 'node:path'
+import { sanitizeFileName } from './transfer/chunker'
 import { DeviceManager } from './device-manager'
 import { ScrcpyAdapter } from './scrcpy-adapter'
 import type { StartOptions } from '../shared/types'
@@ -58,6 +61,7 @@ const CHANNELS = [
   'transfer:acceptFor',
   'transfer:cancelFor',
   'transfer:pickAndOffer',
+  'transfer:offerDropped',
   'transfer:info',
   'env:info',
   'layout:get',
@@ -311,6 +315,38 @@ export function registerIpc(
     return { ok: true as const }
   })
 
+  async function offerPaths(peerId: string, paths: string[]) {
+    if (!paths.length || paths.length > 512) return fail('每次可发送 1 至 512 个文件')
+    try {
+      const names = new Set<string>()
+      const files = []
+      for (const path of paths) {
+        if (typeof path !== 'string' || !isAbsolute(path)) return fail('请选择本地文件')
+        const name = basename(path)
+        const key = sanitizeFileName(name).toLowerCase()
+        if (names.has(key)) return fail(`同一批次含有重名文件「${name}」，请分开发送`)
+        names.add(key)
+        const info = await stat(path)
+        if (!info.isFile()) return fail(`「${name}」不是普通文件，文件夹请先压缩再发送`)
+        files.push({ name, path, size: info.size })
+      }
+      const task = await host.offerFiles(peerId, files)
+      broadcast(getWindow, 'transfers:changed')
+      return { ok: true as const, value: task }
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  ipcMain.handle('transfer:offerDropped', (event, peerId: unknown, paths: unknown) => {
+    if (typeof peerId !== 'string' || !Array.isArray(paths)) return fail('缺少目标设备或文件')
+    if (event.senderFrame !== event.sender.mainFrame ||
+        (event.sender !== getWindow()?.webContents && !reverseWindows.isOpenFor(peerId, event.sender))) {
+      return fail('当前窗口无法向该设备发送文件')
+    }
+    return offerPaths(peerId, paths)
+  })
+
   // 文件选择放在主进程：渲染进程没有文件系统访问权
   ipcMain.handle('transfer:pickAndOffer', async (_e, peerId: unknown) => {
     if (typeof peerId !== 'string') return fail('缺少对端 ID')
@@ -323,21 +359,7 @@ export function registerIpc(
     if (picked.canceled || picked.filePaths.length === 0) {
       return { ok: true as const, value: null }
     }
-    try {
-      const { stat } = await import('node:fs/promises')
-      const files = await Promise.all(
-        picked.filePaths.map(async (p) => {
-          const s = await stat(p)
-          const name = p.split(/[\\/]/).pop() ?? p
-          return { name, path: p, size: s.size }
-        })
-      )
-      const task = await host.offerFiles(peerId, files)
-      broadcast(getWindow, 'transfers:changed')
-      return { ok: true as const, value: task }
-    } catch (err) {
-      return fail(err instanceof Error ? err.message : String(err))
-    }
+    return offerPaths(peerId, picked.filePaths)
   })
 
   invoke('transfer:info', async (): Promise<TransferInfo> => host.identityInfo())

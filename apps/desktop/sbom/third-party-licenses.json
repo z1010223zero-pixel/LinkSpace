@@ -1,10 +1,10 @@
 {
   "product": {
     "name": "linkspace-desktop",
-    "version": "0.1.0",
+    "version": "0.1.2",
     "description": "LinkSpace 桌面端 —— 局域网多设备协作工作空间"
   },
-  "generatedAt": "2026-10-29T07:47:18.905Z",
+  "generatedAt": "2026-12-02T06:02:46.792Z",
   "generator": {
     "tool": "license-checker",
     "version": "25.0.1",
@@ -110,6 +110,17 @@
       }
     ]
   },
+  "ffmpegDistribution": {
+    "name": "FFmpeg CLI (Gyan essentials)",
+    "version": "8.1",
+    "licenses": "GPL-3.0-or-later",
+    "source": "https://github.com/GyanD/codexffmpeg/releases/tag/8.1",
+    "files": [
+      "ffmpeg/ffmpeg.exe",
+      "ffmpeg/LICENSE",
+      "ffmpeg/README.txt"
+    ]
+  },
   "npmPackages": [
     {
       "name": "@babel/helper-string-parser",
@@ -150,6 +161,14 @@
       "repository": "https://github.com/jridgewell/sourcemaps",
       "licenseFile": "D:\\test\\testforai\\LinkSpace\\apps\\desktop\\node_modules\\@jridgewell\\sourcemap-codec\\LICENSE",
       "path": "D:\\test\\testforai\\LinkSpace\\apps\\desktop\\node_modules\\@jridgewell\\sourcemap-codec"
+    },
+    {
+      "name": "@koromix/koffi-win32-x64",
+      "version": "3.3.5",
+      "licenses": "MIT",
+      "repository": "https://github.com/Koromix/koffi",
+      "licenseFile": "D:\\test\\testforai\\LinkSpace\\apps\\desktop\\node_modules\\@koromix\\koffi-win32-x64\\README.md",
+      "path": "D:\\test\\testforai\\LinkSpace\\apps\\desktop\\node_modules\\@koromix\\koffi-win32-x64"
     },
     {
       "name": "@leichtgewicht/ip-codec",
@@ -398,6 +417,14 @@
       "repository": "https://github.com/epoberezkin/fast-deep-equal",
       "licenseFile": "D:\\test\\testforai\\LinkSpace\\apps\\desktop\\node_modules\\fast-deep-equal\\LICENSE",
       "path": "D:\\test\\testforai\\LinkSpace\\apps\\desktop\\node_modules\\fast-deep-equal"
+    },
+    {
+      "name": "koffi",
+      "version": "3.3.5",
+      "licenses": "MIT",
+      "repository": "https://github.com/Koromix/koffi",
+      "licenseFile": "D:\\test\\testforai\\LinkSpace\\apps\\desktop\\node_modules\\koffi\\LICENSE.txt",
+      "path": "D:\\test\\testforai\\LinkSpace\\apps\\desktop\\node_modules\\koffi"
     },
     {
       "name": "magic-string",

@@ -58,7 +58,7 @@ fun TransferList(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        "收到文件或向已配对的电脑发送文件后会出现在这里",
+                        "收到文件或向已配对的设备发送文件后会出现在这里",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

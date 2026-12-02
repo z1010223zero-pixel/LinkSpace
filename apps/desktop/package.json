@@ -1,6 +1,6 @@
 {
   "name": "linkspace-desktop",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "description": "LinkSpace 桌面端 —— 局域网多设备协作工作空间",
   "author": "LinkSpace",
@@ -12,7 +12,8 @@
     "typecheck": "vue-tsc --noEmit",
     "clean": "node -e \"fs.rmSync('out',{recursive:true,force:true})\"",
     "stage:scrcpy": "node scripts/stage-scrcpy.mjs",
-    "dist": "electron-vite build && node scripts/stage-scrcpy.mjs && electron-builder --win --publish never",
+    "stage:ffmpeg": "node scripts/stage-ffmpeg.mjs",
+    "dist": "electron-vite build && node scripts/stage-scrcpy.mjs && node scripts/stage-ffmpeg.mjs && electron-builder --win --publish never",
     "sbom": "node scripts/generate-sbom.mjs",
     "verify": "node scripts/build-verify.mjs && node out/verify/verify.js",
     "verify:transfer": "node scripts/build-verify-transfer.mjs && node out/verify/verify-transfer.js",
@@ -58,10 +59,17 @@
       "output": "dist"
     },
     "files": [
-      "out/**",
+      "out/main/**",
+      "out/preload/**",
+      "out/renderer/**",
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": "vendor/ffmpeg",
+        "to": "ffmpeg",
+        "filter": ["ffmpeg.exe", "LICENSE", "README.txt"]
+      },
       {
         "from": "vendor/scrcpy",
         "to": "scrcpy"
@@ -89,6 +97,10 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64"]
         }
       ]
     },

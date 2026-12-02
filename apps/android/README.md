@@ -4,7 +4,7 @@ Kotlin + Jetpack Compose。支持设备发现与配对、双向文件高速分�
 
 ## 职责
 
-- 广播自身存在（mDNS）并响应配对
+- 通过 mDNS 发现手机、平板和电脑，安卓设备可主动向另一台安卓设备发起六位码配对
 - 文件传输的接收与发送端（分块并发、断点续传）
 - 剪贴板双向同步（带回环抑制）
 - 键鼠共享的控制端（平板→电脑触控板与全屏投屏，协议 4.6）
@@ -68,6 +68,42 @@ export GRADLE_USER_HOME="/d/test/testforai/LinkSpace/.toolchain/gradle-home"
 /d/test/testforai/LinkSpace/.toolchain/android-sdk/platform-tools/adb.exe logcat -s \
   LinkSpace/Service LinkSpace/Transfer LinkSpace/WS LinkSpace/Identity LinkSpace/Discovery
 ```
+
+### Android 发布签名
+
+`:app:assembleDebug` 用开发证书。`:app:assembleRelease` 在未配置密钥时生成
+`app-release-unsigned.apk`，适合交给独立签名流程。正式构建从环境变量或
+`$GRADLE_USER_HOME/gradle.properties` 读取以下四项，密钥库和密码保存在仓库外。
+
+| 配置项 | 用途 |
+|---|---|
+| `LINKSPACE_RELEASE_STORE_FILE` | 密钥库的绝对路径，或相对于 `apps/android` 的路径 |
+| `LINKSPACE_RELEASE_STORE_PASSWORD` | 密钥库密码 |
+| `LINKSPACE_RELEASE_KEY_ALIAS` | 正式签名密钥别名 |
+| `LINKSPACE_RELEASE_KEY_PASSWORD` | 对应密钥的密码 |
+
+**从 v0.1.0 原地升级**需要保留旧签名密钥、正式密钥和 `apksigner rotate` 生成的
+签名轮换记录。直接签新证书的 APK 适合全新部署。已有用户使用兼容升级包，生成方法如下。
+
+1. 在没有签名环境变量或 Gradle 签名属性的构建环境运行 `:app:assembleRelease`，取 `app-release-unsigned.apk`。
+2. 在签名环境设置上述四项环境变量以及旧密钥的 `LINKSPACE_LEGACY_PASSWORD`。
+3. 运行下面的 PowerShell 命令。输出目录须已存在；若旧密钥不在 `~/.android/debug.keystore`，用 `-LegacyKeyStore` 指定。
+
+```powershell
+./sign-upgrade.ps1 -ApkSigner "$env:ANDROID_HOME/build-tools/34.0.0/apksigner.bat" `
+    -UnsignedApk app/build/outputs/apk/release/app-release-unsigned.apk `
+    -Lineage "$env:USERPROFILE/.android/linkspace-release/linkspace.lineage" -OutputApk ./LinkSpace-upgrade.apk
+```
+
+Android 8 使用 v0.1.0 的原证书。Android 9 及以上使用正式证书及轮换证明。脚本从原轮换记录生成发布副本，给旧证书保留应用数据和签名级权限两项能力，并从最终 APK 读回核对。权限继承让系统在升级时认可 AndroidX 已声明的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`。由旧证书签名的应用也因此可申请新版定义的签名级权限。
+
+验证覆盖升级时，在装有原始 v0.1.0 的测试设备上运行 `adb install -r <新版.apk>`。再从使用正式证书的上一版测试一次。这两条路径分别覆盖更换证书和沿用证书的情况。
+
+Windows 发布机在 `~/.android/linkspace-release/` 保存了 `linkspace.p12`、
+`linkspace.lineage` 和当前用户 DPAPI 保护的 `signer.xml`。在该用户的 PowerShell 里，
+`Import-Clixml` 能读取此凭据；`UserName` 是密钥别名，`GetNetworkCredential().Password`
+可直接赋给签名进程的两个密码变量。换机前，将两个密钥库、轮换记录以及可独立恢复的
+密码备份到安全位置。仅复制 `signer.xml` 到另一台机器无法恢复密码。
 
 ### 踩坑
 
@@ -141,8 +177,7 @@ APK 构建、真机（TB710FU）安装启动、服务栈就绪、前台服务常
 - **剪贴板同步只在前台有效**：Android 10 起后台应用读不到剪贴板
   （不是权限问题，申请也拿不到）。因此同步挂在 `MainActivity.onResume/onPause`
   之间，退到后台就停。这是平台约束，不是缺陷。
-- 远控触控板为 MVP 交互：单指移动 / 轻点单击 / 双指滚动 / 美式布局字符输入；
-  IME 中文文本跳过，拖拽需用「按住拖拽」开关
+- 远控触控板的字符输入采用美式布局，IME 中文文本会跳过。需要拖动时，长按后滑动，或点「按住拖拽」保持左键按下。
 - 服务端监听 `0.0.0.0`，未做来源地址门禁（与桌面端同款折中，见审查报告）
 
 ## 待定
